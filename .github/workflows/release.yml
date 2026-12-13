@@ -40,9 +40,13 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # Runs on every OS: encoding and line-ending differences only show up there.
       - name: Licence notices are up to date
-        if: runner.os == 'Linux'
-        run: python3 scripts/gen_notices.py --check
+        shell: bash
+        run: |
+          PY=$(command -v python3 || command -v python)
+          "$PY" scripts/gen_notices.py --check
+          "$PY" scripts/test_gen_notices.py
 
   package:
     name: Package (${{ matrix.label }})

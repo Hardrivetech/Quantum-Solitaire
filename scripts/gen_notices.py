@@ -39,11 +39,14 @@ def fetch_all():
 
 
 def metadata(target):
+    # cargo always prints UTF-8. Decode it explicitly: `text=True` would use the
+    # platform's default encoding (cp1252 on Windows), which mangles non-ASCII
+    # author names and makes the generated file differ from one OS to the next.
     out = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
-        cwd=ROOT, check=True, capture_output=True, text=True,
+        cwd=ROOT, check=True, capture_output=True,
     ).stdout
-    return json.loads(out)
+    return json.loads(out.decode("utf-8"))
 
 
 def licence_ok(expr):
@@ -98,8 +101,8 @@ def main():
         for fname in sorted(os.listdir(crate_dir)):
             up = fname.upper()
             if up.startswith(("LICENSE", "LICENCE", "COPYING", "UNLICENSE")) and os.path.isfile(os.path.join(crate_dir, fname)):
-                with open(os.path.join(crate_dir, fname), encoding="utf-8", errors="replace") as f:
-                    body = f.read().strip()
+                with open(os.path.join(crate_dir, fname), encoding="utf-8", errors="replace", newline="") as f:
+                    body = f.read().replace("\r\n", "\n").strip()
                 texts.setdefault(body, []).append(f"{name} {version} ({fname})")
 
     lines += ["", "LICENCE TEXTS", "=============", ""]
@@ -113,13 +116,19 @@ def main():
 
     text = "\n".join(lines).rstrip() + "\n"
     if "--check" in sys.argv:
-        current = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
+        # Compare with newlines normalised: Git on Windows may check the file out
+        # with CRLF line endings, which says nothing about its content.
+        current = ""
+        if os.path.exists(OUT):
+            with open(OUT, encoding="utf-8", newline="") as f:
+                current = f.read().replace("\r\n", "\n")
         if current != text:
             print("THIRD_PARTY_NOTICES.txt is out of date; run scripts/gen_notices.py", file=sys.stderr)
             sys.exit(1)
         print("THIRD_PARTY_NOTICES.txt is up to date")
         return
-    with open(OUT, "w", encoding="utf-8") as f:
+    # newline="\n": identical bytes on every OS (no CRLF on Windows).
+    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print(f"wrote {OUT}: {len(crates)} crates, {len(texts)} distinct licence texts")
 

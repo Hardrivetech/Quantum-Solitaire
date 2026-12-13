@@ -1,0 +1,11 @@
+# Shell scripts, Python scripts, the workflow and the generated notices must keep
+# LF line endings on every OS: a CRLF checkout on Windows breaks bash ("\r: command
+# not found") and makes generated files look out of date.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.rs text eol=lf
+THIRD_PARTY_NOTICES.txt text eol=lf
