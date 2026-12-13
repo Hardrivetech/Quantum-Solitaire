@@ -28,6 +28,16 @@ TARGETS = [
 ALLOWED = {"MIT", "Apache-2.0", "Zlib", "BSD-3-Clause", "BSD-2-Clause", "Unlicense", "0BSD", "ISC"}
 
 
+def fetch_all():
+    """Downloads every crate in Cargo.lock for every platform.
+
+    A fresh CI runner only downloads what its own platform needs, but the
+    notices must cover Windows, macOS and the browser build too, so their
+    licence files have to be on disk before we can read them.
+    """
+    subprocess.run(["cargo", "fetch", "--locked"], cwd=ROOT, check=True, capture_output=True)
+
+
 def metadata(target):
     out = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
@@ -43,6 +53,7 @@ def licence_ok(expr):
 
 
 def main():
+    fetch_all()
     crates = {}
     for target in TARGETS:
         m = metadata(target)
@@ -81,6 +92,9 @@ def main():
             lines.append(f"    repository: {p['repository']}")
         lines.append("")
         crate_dir = os.path.dirname(p["manifest_path"])
+        if not os.path.isdir(crate_dir):
+            print(f"source for {name} {version} is missing: run `cargo fetch`", file=sys.stderr)
+            sys.exit(1)
         for fname in sorted(os.listdir(crate_dir)):
             up = fname.upper()
             if up.startswith(("LICENSE", "LICENCE", "COPYING", "UNLICENSE")) and os.path.isfile(os.path.join(crate_dir, fname)):

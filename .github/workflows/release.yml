@@ -1,7 +1,8 @@
 name: Release
 
-# Runs the checks on every push / PR. Pushing a tag like `v2.0.0` also builds
-# every platform and (optionally) uploads to itch.io.
+# Every push / PR runs the checks, then builds every platform package and the
+# browser build (as downloadable artifacts) so packaging problems show up early.
+# Pushing a tag like `v2.0.0` additionally uploads them to itch.io.
 #
 # To enable the itch.io upload, add:
 #   secret   BUTLER_API_KEY   (itch.io -> Settings -> API keys)
@@ -46,7 +47,6 @@ jobs:
   package:
     name: Package (${{ matrix.label }})
     needs: check
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -74,11 +74,11 @@ jobs:
           name: ${{ matrix.label }}
           path: dist/*.zip
           if-no-files-found: error
+          retention-days: 14
 
   web:
     name: Package (web)
     needs: check
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,22 +95,38 @@ jobs:
           name: web
           path: dist/quantum-solitaire-web.zip
           if-no-files-found: error
+          retention-days: 14
 
   itch:
     name: Upload to itch.io
     needs: [package, web]
-    if: startsWith(github.ref, 'refs/tags/v') && vars.ITCH_TARGET != ''
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Check itch.io is configured
+        id: cfg
+        env:
+          KEY: ${{ secrets.BUTLER_API_KEY }}
+          TARGET: ${{ vars.ITCH_TARGET }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$TARGET" ]; then
+            echo "::warning title=itch.io upload skipped::Add the BUTLER_API_KEY secret and the ITCH_TARGET variable (e.g. yourname/quantum-solitaire) in Settings > Secrets and variables > Actions."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.cfg.outputs.enabled == 'true'
         with:
           path: artifacts
       - name: Install butler
+        if: steps.cfg.outputs.enabled == 'true'
         run: |
           curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip butler.zip
           chmod +x butler
       - name: Push every platform
+        if: steps.cfg.outputs.enabled == 'true'
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           TARGET: ${{ vars.ITCH_TARGET }}

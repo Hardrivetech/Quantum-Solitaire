@@ -12,11 +12,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Windows runners (Git Bash) may only provide `python`, not `python3`.
+PY=$(command -v python3 || command -v python)
+
 NAME=quantumsolitaire
 OUT=dist/web
 VERSION=$(cargo pkgid | sed 's/.*[#@]//')
 
-python3 scripts/gen_notices.py --check
+"$PY" scripts/gen_notices.py --check
 
 echo "==> building $NAME $VERSION for wasm32"
 cargo build --release --target wasm32-unknown-unknown --locked
@@ -91,7 +94,7 @@ echo "==> zipping"
 mkdir -p dist
 ZIP="$PWD/dist/quantum-solitaire-web.zip"
 rm -f "$ZIP"
-python3 scripts/zipdir.py "$ZIP" "$OUT"
+"$PY" scripts/zipdir.py "$ZIP" "$OUT"
 
 echo
 ls -l "$ZIP"

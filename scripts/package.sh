@@ -9,11 +9,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Windows runners (Git Bash) may only provide `python`, not `python3`.
+PY=$(command -v python3 || command -v python)
+
 TARGET="${1:-}"
 VERSION=$(cargo pkgid | sed 's/.*[#@]//')
 
 # Refuse to ship if a dependency licence changed without the notices being regenerated.
-python3 scripts/gen_notices.py --check
+"$PY" scripts/gen_notices.py --check
 
 if [ -n "$TARGET" ]; then
     echo "==> building $VERSION for $TARGET"
@@ -47,7 +50,7 @@ cp README.md THIRD_PARTY_NOTICES.txt "$STAGE/"
 cp LICENSE "$STAGE/"
 chmod +x "$STAGE/$EXE"
 
-python3 scripts/zipdir.py "dist/$NAME.zip" "$STAGE" --keep-top
+"$PY" scripts/zipdir.py "dist/$NAME.zip" "$STAGE" --keep-top
 echo
 ls -l "dist/$NAME.zip"
 echo "Binary size: $(du -h "$STAGE/$EXE" | cut -f1)"
