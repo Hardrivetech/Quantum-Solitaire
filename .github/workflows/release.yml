@@ -40,6 +40,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - name: Upload script tests
+        if: runner.os == 'Linux'
+        run: scripts/test_itch_push.sh
       # Runs on every OS: encoding and line-ending differences only show up there.
       - name: Licence notices are up to date
         shell: bash
@@ -107,6 +110,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Check itch.io is configured
         id: cfg
         env:
@@ -126,24 +130,13 @@ jobs:
       - name: Install butler
         if: steps.cfg.outputs.enabled == 'true'
         run: |
-          curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip butler.zip
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip
           chmod +x butler
       - name: Push every platform
         if: steps.cfg.outputs.enabled == 'true'
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-          TARGET: ${{ vars.ITCH_TARGET }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          for f in artifacts/*/*.zip; do
-            case "$f" in
-              *windows*)    channel=windows ;;
-              *linux*)      channel=linux ;;
-              *macos-arm64*) channel=mac ;;
-              *macos-x64*)   channel=mac-intel ;;
-              *web*)        channel=web ;;
-              *) echo "skipping $f"; continue ;;
-            esac
-            ./butler push "$f" "$TARGET:$channel" --userversion "$VERSION"
-          done
+          scripts/itch_push.sh artifacts "$ITCH_TARGET" "${GITHUB_REF_NAME#v}" ./butler
