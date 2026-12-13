@@ -50,6 +50,7 @@ jobs:
           PY=$(command -v python3 || command -v python)
           "$PY" scripts/gen_notices.py --check
           "$PY" scripts/test_gen_notices.py
+          "$PY" scripts/test_check_web_zip.py
 
   package:
     name: Package (${{ matrix.label }})

@@ -31,7 +31,17 @@ ART="$WORK/artifacts"
 for d in linux-x64 windows-x64 macos-arm64 macos-x64; do
     mkdir -p "$ART/$d"; : > "$ART/$d/quantum-solitaire-2.0.0-$d.zip"
 done
-mkdir -p "$ART/web"; : > "$ART/web/quantum-solitaire-web.zip"
+mkdir -p "$ART/web"
+make_web_zip() { # $1 = output zip, remaining args = entry names (put at the zip top level)
+    python3 - "$@" <<'PYEOF'
+import sys, zipfile
+out, names = sys.argv[1], sys.argv[2:]
+with zipfile.ZipFile(out, "w") as z:
+    for n in names:
+        z.writestr(n, b"\0" * (200000 if n.endswith(".wasm") else 10))
+PYEOF
+}
+make_web_zip "$ART/web/quantum-solitaire-web.zip" index.html mq_js_bundle.js quantumsolitaire.wasm
 
 run() { # mode key target -> sets OUT and CODE
     : > "$WORK/log"
@@ -71,6 +81,19 @@ run ok "secretkey123" "https://hardrivetech.itch.io/quantum-solitaire"
 expect "a full itch.io URL is accepted as the target" '[ $CODE -eq 0 ] && grep -q "hardrivetech/quantum-solitaire:web" "$WORK/log"'
 run ok "secretkey123" "https://hardrivetech.itch.io/quantum-solitaire/"
 expect "URL with a trailing slash too" '[ $CODE -eq 0 ] && grep -q "hardrivetech/quantum-solitaire:web" "$WORK/log"'
+
+echo "a broken web build never reaches itch.io (the 'Failed to find index.html' page):"
+make_web_zip "$ART/web/quantum-solitaire-web.zip" web/index.html web/mq_js_bundle.js web/quantumsolitaire.wasm
+run ok "secretkey123" "hardrivetech/quantum-solitaire"
+expect "files inside a folder: upload is refused" '[ $CODE -ne 0 ] && grep -q "not something itch.io can run" <<<"$OUT"'
+expect "and the reason is explained" 'grep -q "TOP LEVEL" <<<"$OUT"'
+expect "the web channel is not pushed" '! grep -q ":web" "$WORK/log"'
+make_web_zip "$ART/web/quantum-solitaire-web.zip" quantum-solitaire-web.zip
+run ok "secretkey123" "hardrivetech/quantum-solitaire"
+expect "a zip nested in a zip is refused with the right hint" '[ $CODE -ne 0 ] && grep -q "another zip" <<<"$OUT"'
+make_web_zip "$ART/web/quantum-solitaire-web.zip" index.html mq_js_bundle.js quantumsolitaire.wasm
+run ok "secretkey123" "hardrivetech/quantum-solitaire"
+expect "a correct web build uploads again" '[ $CODE -eq 0 ] && grep -q ":web" "$WORK/log"'
 
 echo "bad input is rejected early:"
 run ok "" "hardrivetech/quantum-solitaire"

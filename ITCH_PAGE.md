@@ -110,6 +110,22 @@ butler push dist/quantum-solitaire-web.zip                YOURNAME/quantum-solit
 Channel names containing `windows`, `linux`, `mac` / `osx` and `web` are
 auto-tagged with the right platform by itch.io.
 
+## 5b. Troubleshooting the browser build
+
+**"Failed to find index.html"** means itch.io unpacked the upload and `index.html` was not at the top level.
+
+- **GitHub wraps every Actions artifact in an extra zip.** If you download `web` from a workflow run, you get
+  `web.zip` *containing* `quantum-solitaire-web.zip`. Upload the **inner** zip, not the outer one.
+  (`scripts/check_web_zip.py FILE.zip` tells you which you have.)
+- **A stale upload is still ticked "played in the browser".** If the page has two uploads, itch runs the first
+  one it finds. In *Edit game → Uploads*, delete the old file, or untick it.
+- **Butler channels aren't browser-playable until you say so.** After the first `web` push, open
+  *Edit game → Uploads*, find the `web` file and tick **This file will be played in the browser**.
+  Set *Kind of project* to **HTML**. You only do this once; later pushes keep the setting.
+- **Give it a minute.** After `butler push`, itch processes the build; the page can error until that finishes.
+- **Test the zip locally:** `python3 scripts/check_web_zip.py dist/quantum-solitaire-web.zip`
+  and `butler push --dry-run dist/quantum-solitaire-web.zip USER/GAME:web` (lists exactly what would be uploaded).
+
 ## 6. Before you publish — checklist
 
 - [ ] Play each of the five modes to a win on a **release** build (`cargo run --release`)

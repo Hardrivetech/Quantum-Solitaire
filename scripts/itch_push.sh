@@ -59,6 +59,7 @@ fi
 echo "$STATUS"
 
 # --- push every platform -------------------------------------------------------
+PY=$(command -v python3 || command -v python || true)
 pushed=0
 shopt -s nullglob
 for f in "$ART"/*/*.zip "$ART"/*.zip; do
@@ -70,9 +71,14 @@ for f in "$ART"/*/*.zip "$ART"/*.zip; do
         *web*)          channel=web ;;
         *) echo "skipping $f (no channel for it)"; continue ;;
     esac
+    if [ "$channel" = web ] && [ -n "$PY" ]; then
+        "$PY" "$(dirname "$0")/check_web_zip.py" "$f" || fail "the web build is not something itch.io can run (see above). Nothing was uploaded for it."
+    fi
     echo "==> $f -> $TARGET:$channel ($VERSION)"
     "$BUTLER" push "$f" "$TARGET:$channel" --userversion "$VERSION"
     pushed=$((pushed + 1))
 done
 [ "$pushed" -gt 0 ] || fail "no release zips found under '$ART'."
 echo "uploaded $pushed build(s) to $TARGET"
+echo "--- what itch.io now has:"
+"$BUTLER" status "$TARGET" || true

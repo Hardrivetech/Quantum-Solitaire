@@ -95,6 +95,7 @@ mkdir -p dist
 ZIP="$PWD/dist/quantum-solitaire-web.zip"
 rm -f "$ZIP"
 "$PY" scripts/zipdir.py "$ZIP" "$OUT"
+"$PY" scripts/check_web_zip.py "$ZIP"
 
 echo
 ls -l "$ZIP"
