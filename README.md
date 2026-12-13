@@ -1,3 +1,4 @@
+[![Release](https://github.com/Hardrivetech/Quantum-Solitaire/actions/workflows/release.yml/badge.svg)](https://github.com/Hardrivetech/Quantum-Solitaire/actions/workflows/release.yml)
 # Quantum Solitaire — OMNI-EDITION
 
 Five solitaire games on a table that obeys physics. Cards are real rigid bodies:
