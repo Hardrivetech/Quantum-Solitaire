@@ -2,7 +2,10 @@ name: Release
 
 # Every push / PR runs the checks, then builds every platform package and the
 # browser build (as downloadable artifacts) so packaging problems show up early.
-# Pushing a tag like `v2.0.0` additionally uploads them to itch.io.
+#
+# Uploading to itch.io happens on pushes to main/master, on version tags (v*) and
+# on manual runs - never on pull requests. No git tag is needed: the version comes
+# from Cargo.toml, so bump it there when you want a new version number.
 #
 # To enable the itch.io upload, add:
 #   secret   BUTLER_API_KEY   (itch.io -> Settings -> API keys)
@@ -51,6 +54,7 @@ jobs:
           "$PY" scripts/gen_notices.py --check
           "$PY" scripts/test_gen_notices.py
           "$PY" scripts/test_check_web_zip.py
+          "$PY" scripts/test_crate_version.py
 
   package:
     name: Package (${{ matrix.label }})
@@ -108,10 +112,30 @@ jobs:
   itch:
     name: Upload to itch.io
     needs: [package, web]
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Never for pull requests (forks have no secrets, and PRs must not publish).
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' ||
+       github.ref == 'refs/heads/master' ||
+       startsWith(github.ref, 'refs/tags/v') ||
+       github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    # Two quick pushes must not upload at the same moment.
+    concurrency:
+      group: itch-upload
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+      - name: Work out the version (Cargo.toml is the source of truth)
+        id: ver
+        shell: bash
+        run: |
+          VERSION=$(python3 scripts/crate_version.py)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Uploading version $VERSION (ref: $GITHUB_REF)"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            python3 scripts/crate_version.py --tag-check "$GITHUB_REF"
+          fi
       - name: Check itch.io is configured
         id: cfg
         env:
@@ -139,5 +163,6 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          scripts/itch_push.sh artifacts "$ITCH_TARGET" "${GITHUB_REF_NAME#v}" ./butler
+          scripts/itch_push.sh artifacts "$ITCH_TARGET" "$VERSION" ./butler
