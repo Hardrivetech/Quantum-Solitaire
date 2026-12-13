@@ -1,0 +1,5 @@
+# Browser (WebAssembly) builds: audio and other plugin functions are supplied
+# by JavaScript (mq_js_bundle.js) at load time, so the linker must treat them as
+# imports instead of failing on "undefined symbol".
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--import-undefined"]

@@ -1,0 +1,129 @@
+name: Release
+
+# Runs the checks on every push / PR. Pushing a tag like `v2.0.0` also builds
+# every platform and (optionally) uploads to itch.io.
+#
+# To enable the itch.io upload, add:
+#   secret   BUTLER_API_KEY   (itch.io -> Settings -> API keys)
+#   variable ITCH_TARGET      e.g. "yourname/quantum-solitaire"
+# Without them the workflow still builds everything and attaches the zips as
+# downloadable artifacts, it just skips the upload.
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Install audio headers (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Licence notices are up to date
+        if: runner.os == 'Linux'
+        run: python3 scripts/gen_notices.py --check
+
+  package:
+    name: Package (${{ matrix.label }})
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,  label: linux-x64,   target: "" }
+          - { os: windows-latest, label: windows-x64, target: "" }
+          - { os: macos-latest,   label: macos-arm64, target: "" }
+          # Intel Macs: cross-compiled on the Apple-silicon runner.
+          - { os: macos-latest,   label: macos-x64,   target: "x86_64-apple-darwin" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install audio headers (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: Package
+        shell: bash
+        run: scripts/package.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.label }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  web:
+    name: Package (web)
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: scripts/build_web.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/quantum-solitaire-web.zip
+          if-no-files-found: error
+
+  itch:
+    name: Upload to itch.io
+    needs: [package, web]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.ITCH_TARGET != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Install butler
+        run: |
+          curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip butler.zip
+          chmod +x butler
+      - name: Push every platform
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          TARGET: ${{ vars.ITCH_TARGET }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          for f in artifacts/*/*.zip; do
+            case "$f" in
+              *windows*)    channel=windows ;;
+              *linux*)      channel=linux ;;
+              *macos-arm64*) channel=mac ;;
+              *macos-x64*)   channel=mac-intel ;;
+              *web*)        channel=web ;;
+              *) echo "skipping $f"; continue ;;
+            esac
+            ./butler push "$f" "$TARGET:$channel" --userversion "$VERSION"
+          done
